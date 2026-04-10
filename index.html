@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <script src="https://cdn.jsdelivr.net/npm/p5@1.11.12/lib/p5.js"></script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ahmedabad AQI Visualizer</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { background: #080a12; overflow: hidden; }
+      canvas { display: block; }
+
+      #assumptionsNote {
+        position: fixed;
+        bottom: 12px;
+        left: 55px;
+        font-family: monospace;
+        font-size: 9px;
+        color: #445;
+        max-width: 780px;
+        line-height: 1.6;
+        pointer-events: none;
+        z-index: 10;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      trafficBg.png: Place in the same folder as index.html.
+      REQUIRED IMAGE SIZE: 1170 × 540 px.
+      It is drawn as background of the graph area, which spans from
+      x=55, y=80 with width=(windowWidth−110) and height=(windowHeight−180).
+      The image will be scaled/stretched to fill that region.
+    -->
+    <div id="assumptionsNote">
+      DATA: 1,371 readings (Dec 2021 – Apr 2026) · not every date present; gaps = sensor downtime/maintenance.
+      X-axis positions points at their actual calendar date (proportional spacing); years marked at Jan 1 of each year.
+      PRIMARY POLLUTANT: PM10 (µg/m³) from CPCB data · 43 rows where PM10 missing: estimated as PM25 × 1.7 (typical Ahmedabad ratio).
+      AQI derived from PM10 via India CPCB sub-index breakpoints. CUMULATIVE HEALTH: dose-accumulation model — see in-viz panel for detail.
+      Population-level estimates only — not personal diagnosis.
+    </div>
+    <script src="sketch.js"></script>
+  </body>
+</html>
