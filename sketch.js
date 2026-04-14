@@ -1626,7 +1626,7 @@ const GRID_W = 300, GRID_H = 80;
 let field = [];
 let particles = [];
 let graphPath = [];
-let trafficBgImg;
+let showFormulaPanel = false;
 
 let animations = { seq1:[], seq2:[], seq3:[], seq4:[], seq5:[] };
 let currentSeq = "seq1", prevSeq = "seq1";
@@ -1643,7 +1643,6 @@ function preload() {
   animations.seq5.push(loadImage(`seq5/1.png`));
   trophyImg   = loadImage("trophy.png");
   congratsImg = loadImage("congrats.png");
-  trafficBgImg = loadImage("trafficBg.png");
 }
 
 function setup() {
@@ -1665,7 +1664,7 @@ function windowResized() {
 // ── Graph geometry helpers ────────────────────────────────
 function graphLeft()   { return 55; }
 function graphTop()    { return 80; }
-function graphWidth()  { return width - 110; }
+function graphWidth()  { return width - 75; }
 function graphHeight() { return height - 180; }
 function graphRight()  { return graphLeft() + graphWidth(); }
 function graphBottom() { return graphTop() + graphHeight(); }
@@ -1740,29 +1739,41 @@ function draw() {
   drawYearTicks();
   drawAqiYAxis();
   drawHUD(risk);
-  drawLegend();
+  drawFormulaPanel();
   let endX = graphRight() - 20;
   updateTrophyTrigger(ballX, endX);
   drawTrophyButton(width - 80, height/2, 60);
   drawCongratsScreen();
 }
 
-// ── Background image ──────────────────────────────────────
+// ── Seasonal background ───────────────────────────────────
+function getSeasonInfo(dateStr) {
+  let month = parseInt(dateStr.split("-")[1]);
+  if (month >= 2 && month <= 6) return { name: "SUMMER", color: [210, 95, 30] };
+  if (month >= 7 && month <= 10) return { name: "MONSOON", color: [40, 100, 200] };
+  return { name: "WINTER", color: [200, 210, 230] };
+}
+
 function drawGraphArea() {
   let x0 = graphLeft(), y0 = graphTop();
   let tw = graphWidth(), th = graphHeight();
-  if (trafficBgImg && trafficBgImg.width > 0) {
-    imageMode(CORNER);
-    image(trafficBgImg, x0, y0, tw, th);
-    // subtle dark overlay so graph elements read clearly
-    fill(8, 10, 18, 100);
+  let rec = AQI_DATA[xToIndex(ballX)];
+  let season = getSeasonInfo(rec.d);
+  let sc = season.color;
+
+  // Gradient-ish background: darker at top, lighter at bottom
+  for (let row = 0; row < th; row += 2) {
+    let t = row / th;
+    let alpha = lerp(40, 90, t);
+    fill(sc[0], sc[1], sc[2], alpha);
     noStroke();
-    rect(x0, y0, tw, th);
-  } else {
-    fill(14, 18, 32);
-    noStroke();
-    rect(x0, y0, tw, th);
+    rect(x0, y0 + row, tw, 2);
   }
+
+  // Subtle dark overlay for graph readability
+  fill(0, 0, 0, 60);
+  noStroke();
+  rect(x0, y0, tw, th);
 }
 
 // ── AQI Y-axis with proper units ──────────────────────────
@@ -1782,7 +1793,7 @@ function drawAqiYAxis() {
     // Left label
     fill(c[0], c[1], c[2], 180);
     noStroke();
-    textSize(8);
+    textSize(12);
     textAlign(RIGHT, CENTER);
     text(v, x0 - 4, py);
   }
@@ -1791,7 +1802,7 @@ function drawAqiYAxis() {
   push();
   translate(x0 - 32, y0 + th * 0.5);
   rotate(-HALF_PI);
-  fill(100); noStroke(); textSize(8); textAlign(CENTER, CENTER);
+  fill(100); noStroke(); textSize(12); textAlign(CENTER, CENTER);
   text("AQI  (PM10 sub-index)", 0, 0);
   pop();
   textAlign(LEFT);
@@ -1818,13 +1829,13 @@ function drawYearTicks() {
     stroke(100); strokeWeight(1);
     line(px, yBot, px, yBot + 6);
 
-    fill(180); noStroke(); textSize(10); textAlign(CENTER, TOP);
+    fill(200); noStroke(); textSize(13); textAlign(CENTER, TOP);
     text(yr, px, yBot + 8);
   }
 
   // "2021" label at the very start
   let startX = graphLeft();
-  fill(180); noStroke(); textSize(10); textAlign(CENTER, TOP);
+  fill(200); noStroke(); textSize(13); textAlign(CENTER, TOP);
   text("2021", startX, yBot + 8);
 
   textAlign(LEFT);
@@ -1911,107 +1922,188 @@ function drawParticles() {
 }
 
 // ── HUD ───────────────────────────────────────────────────
+let formulaBtn = null;
+
 function drawHUD(risk) {
   let rec  = AQI_DATA[xToIndex(ballX)];
   let aqi  = rec.aqi;
   let band = getBand(aqi);
   let c    = aqiColorArr(aqi);
+  let season = getSeasonInfo(rec.d);
 
   let panelX = graphLeft();
-  let panelY = height - 100;
-  let panelW = width - 110;
-  let panelH = 84;
+  let panelY = height - 110;
+  let panelW = width - 75;
+  let panelH = 100;
 
   // Panel background
-  fill(8, 12, 24, 230); noStroke();
-  rect(panelX, panelY, panelW, panelH, 6);
+  fill(8, 12, 24, 240); noStroke();
+  rect(panelX, panelY, panelW, panelH, 8);
 
-  // ── Current date display ──
-  fill(200); textSize(11); textAlign(LEFT, CENTER);
-  text("DATE", panelX + 14, panelY + 14);
-  fill(255); textSize(14);
-  text(rec.d, panelX + 14, panelY + 30);
-  fill(140); textSize(8);
-  text(rec.src === "est" ? "PM10 estimated (PM25×1.7)" : "PM10 measured", panelX + 14, panelY + 44);
+  // ── LEFT: Date + AQI block ──
+  let lx = panelX + 18;
+
+  fill(160); textSize(11); textAlign(LEFT, CENTER);
+  text("DATE", lx, panelY + 16);
+
+  fill(255); textSize(20); textAlign(LEFT, CENTER);
+  text(rec.d, lx, panelY + 36);
+
   fill(rec.src === "est" ? [255,200,60] : [80,200,120]);
-  text("PM10: " + nf(rec.pm10 || 0, 1, 0) + " µg/m³", panelX + 14, panelY + 56);
-  fill(140); textSize(8);
-  text("AQI", panelX + 14, panelY + 68);
-  fill(...c); textSize(18);
-  text(nf(int(aqi), 3), panelX + 14, panelY + 80);
+  textSize(12); textAlign(LEFT, CENTER);
+  text("PM10: " + nf(rec.pm10 || 0, 1, 0) + " µg/m³" + (rec.src === "est" ? "  (est.)" : ""), lx, panelY + 56);
 
-  // Band label
-  fill(...c); textSize(9); textAlign(LEFT);
-  rect(panelX + 72, panelY + 73, 80, 12, 2);
-  fill(10); textSize(8); textAlign(CENTER, CENTER);
-  text(BAND_LABELS[band].toUpperCase(), panelX + 112, panelY + 79);
+  // AQI value + band pill
+  fill(...c); textSize(28); textAlign(LEFT, CENTER);
+  text(int(aqi), lx, panelY + 82);
+
+  fill(...c); noStroke();
+  rect(lx + 46, panelY + 70, 100, 20, 4);
+  fill(10); textSize(11); textAlign(CENTER, CENTER);
+  text(BAND_LABELS[band].toUpperCase(), lx + 96, panelY + 80);
   textAlign(LEFT);
 
-  // ── Health bar section ──
-  let bx = panelX + 180;
-  let by = panelY + 10;
-  let bw = panelW - 360;
-  let bh = 14;
+  // ── MIDDLE: Season label ──
+  let mx = panelX + 240;
+  let sc = season.color;
+  fill(sc[0], sc[1], sc[2], 200); noStroke();
+  rect(mx, panelY + 14, 130, 30, 6);
+  fill(season.name === "WINTER" ? 30 : 255); textSize(16); textAlign(CENTER, CENTER);
+  text(season.name, mx + 65, panelY + 29);
+  textAlign(LEFT);
 
-  // Bar label
-  fill(150); textSize(9); textAlign(LEFT);
-  text("CUMULATIVE LUNG & CARDIOVASCULAR HEALTH BURDEN", bx, by);
+  // Season emoji / icon text
+  let icon = season.name === "SUMMER" ? "☀ Hot & Dusty" : season.name === "MONSOON" ? "🌧 Rains & Humid" : "❄ Cool & Hazy";
+  fill(sc[0], sc[1], sc[2], 160); textSize(12); textAlign(CENTER);
+  text(icon, mx + 65, panelY + 55);
+  textAlign(LEFT);
+
+  // ── RIGHT: Health bar section ──
+  let bx = panelX + 420;
+  let by = panelY + 14;
+  let bw = panelW - 580;
+  let bh = 18;
+
+  fill(160); textSize(12); textAlign(LEFT);
+  text("CUMULATIVE HEALTH SCORE", bx, by);
 
   // Bar background
   fill(20, 28, 50); noStroke();
-  rect(bx, by + 12, bw, bh, 4);
+  rect(bx, by + 14, bw, bh, 5);
 
-  // Bar fill (health: 100 = best, 0 = worst)
   let hPct  = constrain(risk.combined, 0, 100);
   let hCol  = conditionColor(hPct);
   fill(...hCol);
-  rect(bx, by + 12, bw * (hPct / 100), bh, 4);
+  rect(bx, by + 14, bw * (hPct / 100), bh, 5);
 
-  // Percentage + condition
-  fill(220); textSize(9);
-  text("Health Score: " + nf(hPct, 1, 1) + "%   ▸ " + condition(hPct), bx, by + 40);
+  // Score + condition text
+  fill(230); textSize(16); textAlign(LEFT);
+  text(nf(hPct, 1, 1) + "%", bx, by + 52);
+  fill(180); textSize(12);
+  text(condition(hPct), bx + 60, by + 52);
 
-  // ── Cumulative detail ──
-  fill(120); textSize(8);
-  let dayStr  = "Readings: " + risk.count + "  |  Calendar days: " + risk.daysElapsed;
-  let meanStr = "Mean PM10: " + nf(risk.meanPM10, 1, 1) + " µg/m³  (WHO annual limit: 45)";
-  let rampStr = "Exposure ramp: " + nf(risk.ramp * 100, 1, 0) + "%";
-  text(dayStr + "   " + meanStr + "   " + rampStr, bx, by + 54);
+  // Stats row
+  fill(120); textSize(11); textAlign(LEFT);
+  text("Mean PM10: " + nf(risk.meanPM10, 1, 1) + " µg/m³  |  WHO limit: 45  |  " + risk.count + " readings", bx, by + 70);
 
-  // Risk breakdown
-  fill(255, 160, 60); textSize(8);
-  text("COPD excess risk: +" + nf(risk.copdRR * 100, 1, 1) + "%", bx, by + 66);
+  // COPD + Cardiac
+  fill(255, 160, 60); textSize(11);
+  text("COPD excess: +" + nf(risk.copdRR * 100, 1, 1) + "%", bx, by + 86);
   fill(255, 100, 120);
-  text("Cardiac excess risk: +" + nf(risk.cvRR * 100, 1, 1) + "%", bx + 170, by + 66);
+  text("Cardiac excess: +" + nf(risk.cvRR * 100, 1, 1) + "%", bx + 180, by + 86);
+
+  // ── "How is this calculated?" button ──
+  let btnX = panelX + panelW - 210;
+  let btnY = panelY + panelH - 34;
+  let btnW = 200;
+  let btnH = 26;
+
+  fill(30, 45, 80); stroke(80, 120, 200); strokeWeight(1);
+  rect(btnX, btnY, btnW, btnH, 5);
+  fill(160, 190, 255); noStroke(); textSize(12); textAlign(CENTER, CENTER);
+  text("? How is this calculated", btnX + btnW / 2, btnY + btnH / 2);
+  textAlign(LEFT);
+
+  formulaBtn = { x: btnX, y: btnY, w: btnW, h: btnH };
 
   // ── Title ──
-  fill(240); textSize(13); textAlign(LEFT);
+  fill(240); textSize(16); textAlign(LEFT);
   text("AHMEDABAD  AIR QUALITY  2021 – 2026", graphLeft(), 52);
-  fill(90); textSize(9);
-  text("DRAG ORB ← →   |   PM10-based AQI  |  Cumulative health burden from start to cursor date", graphLeft(), 66);
+  fill(130); textSize(12);
+  text("DRAG ORB ← →   |   PM10-based AQI  |  Cumulative health burden from start to cursor", graphLeft(), 68);
 }
 
-// ── Legend ────────────────────────────────────────────────
-function drawLegend() {
-  let lx = width - 50;
-  let ly = graphTop() + 4;
-  let lh = (graphHeight() - 8) / 6;
-  noStroke();
-  for (let i = 0; i < PALETTE.length; i++) {
-    fill(...PALETTE[i], 170);
-    rect(lx, ly + i * lh, 8, lh - 1, 2);
-    fill(130); textSize(8); textAlign(RIGHT, CENTER);
-    text(BAND_MAX[i], lx - 3, ly + i * lh + lh * 0.5);
+// ── Formula / Methodology panel ──────────────────────────
+function drawFormulaPanel() {
+  if (!showFormulaPanel) return;
+
+  let pw = min(700, width - 80);
+  let ph = 460;
+  let px = (width - pw) / 2;
+  let py = (height - ph) / 2;
+
+  // Backdrop
+  fill(0, 0, 0, 180); noStroke();
+  rect(0, 0, width, height);
+
+  // Panel
+  fill(10, 15, 30, 252); stroke(80, 120, 220); strokeWeight(1.5);
+  rect(px, py, pw, ph, 10);
+
+  let tx = px + 28;
+  let ty = py + 36;
+  let lh = 24;
+
+  fill(200, 220, 255); textSize(17); noStroke(); textAlign(LEFT);
+  text("How the Health Score is Calculated", tx, ty);
+
+  fill(100, 130, 180); textSize(12);
+  text("─────────────────────────────────────────────────────────────────────", tx, ty + 18);
+
+  let lines = [
+    ["WHO safe limit for PM10:", "45 µg/m³ (annual average)"],
+    ["Ahmedabad mean PM10 (this dataset):", "~72 µg/m³"],
+    ["Excess above WHO:", "72 – 45 = 27 µg/m³"],
+    ["Excess in units of 10 µg/m³:", "27 ÷ 10 = 2.7 units"],
+    [""],
+    ["Relative Risk – Lung (COPD) per unit:", "RR = 1.20  (PMC3279453)"],
+    ["Relative Risk – Heart (CV) per unit:", "RR = 1.09  (AHA Brook 2010)"],
+    [""],
+    ["COPD excess risk:", "RR_lung ^ excessUnits − 1"],
+    ["Cardiac excess risk:", "RR_cv ^ excessUnits − 1"],
+    [""],
+    ["Exposure ramp (chronic disease latency):", "0 → 1 over 2 years"],
+    ["  (day 1 = no effect, year 2+ = full effect)", ""],
+    [""],
+    ["Lung score:", "100 − copdRR × 90 × ramp"],
+    ["Cardiac score:", "100 − cvRR × 120 × ramp"],
+    ["Combined health score:", "60% lung + 40% cardiac"],
+    [""],
+    ["Note: 0% does NOT mean dead — it means the maximum", ""],
+    ["modelled chronic risk above the WHO baseline.", ""],
+  ];
+
+  let cy = ty + lh * 2;
+  fill(190); textSize(12);
+  for (let pair of lines) {
+    if (pair[0] === "") { cy += lh * 0.5; continue; }
+    fill(170, 200, 255); text(pair[0], tx, cy);
+    if (pair[1]) { fill(255, 230, 140); text(pair[1], tx + 340, cy); }
+    cy += lh;
   }
-  // Label
-  fill(90); textSize(7); textAlign(CENTER);
-  push();
-  translate(lx + 14, ly + graphHeight() / 2);
-  rotate(-HALF_PI);
-  text("AQI BAND", 0, 0);
-  pop();
+
+  // Close button
+  let cbx = px + pw - 36;
+  let cby = py + 12;
+  fill(200, 60, 60); noStroke();
+  ellipse(cbx, cby, 22);
+  fill(255); textSize(14); textAlign(CENTER, CENTER);
+  text("✕", cbx, cby);
   textAlign(LEFT);
+
+  closePanelBtn = { x: cbx, y: cby, r: 11 };
 }
+let closePanelBtn = null;
 
 // ── Helpers ───────────────────────────────────────────────
 function getBand(aqi) {
@@ -2054,7 +2146,23 @@ function conditionColor(h) {
 
 // ── Mouse ─────────────────────────────────────────────────
 function mousePressed() {
+  // Close formula panel
+  if (showFormulaPanel && closePanelBtn) {
+    if (dist(mouseX, mouseY, closePanelBtn.x, closePanelBtn.y) < closePanelBtn.r + 4) {
+      showFormulaPanel = false; return;
+    }
+  }
+  if (showFormulaPanel) return; // block other clicks when panel open
+
   if (handleTrophyClick()) return;
+
+  // Formula button
+  if (formulaBtn &&
+      mouseX >= formulaBtn.x && mouseX <= formulaBtn.x + formulaBtn.w &&
+      mouseY >= formulaBtn.y && mouseY <= formulaBtn.y + formulaBtn.h) {
+    showFormulaPanel = true; return;
+  }
+
   let oy = getOrbY(ballX);
   if (dist(mouseX, mouseY, ballX, oy) < 22) dragging = true;
 }
